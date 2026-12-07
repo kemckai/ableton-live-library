@@ -24,9 +24,11 @@ Two tabs share one search box.
 
 **Progressions.** Nothing loads until a genre is chosen. `loadGenre` reads that genre's `files` list from `facets.json`, fetches every file in parallel, and concatenates them in that order. A successful response is ignored when a newer load has started (`state.req`). A failed older load still rejects the `onchange` promise, and that error handler replaces the list text even if a newer genre already loaded. Decade, mode, and search then filter the rows already in memory. The list shows 40 rows (`PAGE`). **Show more** appends the next 40.
 
-**MIDI.** The first visit fetches `data/midi.json` once and keeps it in `state.midi`. Genre, decade, and mode controls are hidden on this tab. Search matches artist, title, and path. The variant field is not part of the search text.
+**MIDI.** The first visit fetches `data/midi.json` once and keeps it in `state.midi`. Genre, decade, and mode controls are hidden on this tab. Hiding those buttons does not clear `state.mode`, and the MIDI filter never reads it, so a **Major** or **Minor** button left pressed on the other tab does not hide songs. Search matches artist, title, and path after mode words are removed. The variant field is not part of the search text.
 
-Search waits 160ms, then requires every remaining word to appear (case-insensitive). It matches the preview column only, in both stored form (`Fsmin`) and display form (`F#m`). It does not read the full chart in `data/chords/`. Display form only rewrites an `s` in the second character, so a token such as `Emajs9` is the same in both forms. A query of `Emaj#9` does not match it. On the progression tab, `queryParts` always pulls the words `major`, `maj`, `minor`, and `min` out of the text. Those words become the mode only while the mode buttons are still on **Any**. A pressed **Major** or **Minor** button wins, and the word is still not searched as text.
+Search waits 160ms, then requires every remaining word to appear as a case-insensitive substring. `queryParts` runs for both tabs and always removes the whole words `major`, `maj`, `minor`, and `min` before either list is filtered. Those words are never matched as text. On the progression tab they set the mode only while the mode buttons are still on **Any**. A pressed **Major** or **Minor** button wins. On the MIDI tab they set nothing. If the query is only those words, every song matches. `Major Tom` is searched as `tom` (id `2260`, title `Major Tom 94`). `D minor` is searched as `d`, which matches any artist, title, or path containing that letter. `Toccata` still finds `Toccata and Fugue in D minor, BWV 565`.
+
+On the progression tab the remaining words are matched against the preview column only, in both stored form (`Fsmin`) and display form (`F#m`). Search does not read the full chart in `data/chords/`. Display form only rewrites an `s` in the second character, so a token such as `Emajs9` is the same in both forms. A query of `Emaj#9` does not match it.
 
 **Any** is the only way to see rows whose mode is `mixed` (16794 rows in the current files). There is no Mixed button.
 
@@ -98,7 +100,7 @@ A chart is one string. Section markers are `<name>` tokens. `sectionsOf` splits 
 `formatChord` rewrites each `/`-separated piece in `formatChunk`, then `chordKind` colors the chip:
 
 - If the second character is `s` and the rest does not start with `sus`, that `s` becomes `#`. `Fsus4` stays, because the remainder really does start with `sus`. `Fs7sus4` becomes `F#7sus4`, and `Gssus4` becomes `G#sus4`. An `s` anywhere else stays, including `Emajs9` and a trailing `s` on `Fmaj911s`.
-- Every `min` substring then becomes `m`, including inside minor-major chords. Final labels: `Fsmin` → `F#m`, `Cminmaj7` → `Cmmaj7`, `Fsminmaj7` → `F#mmaj7`, `Daugmaj7/Fs` → `Daugmaj7/F#`.
+- The first `min` in that piece becomes `m`. `replace` is given a string, not a global regex, so a second `min` in the same piece would stay. No published chart piece contains a second `min`, so minor-major chords still change. Final labels: `Fsmin` → `F#m`, `Cminmaj7` → `Cmmaj7`, `Fsminmaj7` → `F#mmaj7`, `Daugmaj7/Fs` → `Daugmaj7/F#`.
 - Color checks that display label in order: substring `dim`, then `aug`, then `maj`, then an `m` anywhere else, otherwise major. `Cmmaj7` and `F#mmaj7` are colored major because `maj` is tested first. `Daugmaj7/F#` is class `aug`.
 - CSS only styles `.minor` and `.dim`. An `aug` chip uses the same background as a major chip.
 
@@ -121,6 +123,7 @@ Replace the JSON in place. Keep these in agreement or the page lies or fails ope
 | `Could not load pop.json` | That genre's file is missing or not JSON. The name is the entry in `files`, not the genre name. |
 | A genre loads, then the list becomes an error | An older `loadGenre` failed after a newer one succeeded. Successes check `state.req`. The `onchange` error handler does not, so it still overwrites the list. |
 | Search for `minor` hides major rows and does not find the letters m-i-n | Those words are mode switches while **Any** is selected. Search `Amin` or `F#m` to match chord text. |
+| MIDI search for `Major Tom` or `minor` ignores that word | The same four words are removed on the MIDI tab. `Major Tom` searches `tom`. A query that is only `minor` matches every song. The pressed mode button does not filter songs. |
 | A query of `Emaj#9` does not match a preview spelled `Emajs9` | Only an `s` in the second character becomes `#`. `Emajs9` and `Fmaj911s` stay as stored in the preview and on the chip. |
 | Major is pressed, but the query says `minor` | The button wins. The word is discarded, not searched. |
 | No `mixed` rows, or fewer rows than the genre count | **Major** / **Minor**, or a decade, is active. `mixed` and blank decades only show under **Any** and **All decades**. |
